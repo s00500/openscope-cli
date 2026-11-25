@@ -1,0 +1,6 @@
+/openscope
+/dist/
+.scratchpad/
+.playwright-mcp/
+.DS_Store
+.vscode/
