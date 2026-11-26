@@ -34,6 +34,7 @@ type Param struct {
 	Section  string
 	Help     string
 	NeedMode string // mode the device requires for a write ("" = any)
+	Prec     int    // significant digits for Float (0 = 6)
 }
 
 // Writable reports whether the device accepts writes to this key.
@@ -56,7 +57,10 @@ var (
 	probes      = []string{"x1", "x10"}
 	meterFuncs  = []string{"dcv", "acv", "dcma", "dca", "acma", "aca", "ohm", "continuity", "diode", "cap", "temp"}
 	meterLayout = []string{"big", "graph", "stats", "fuse", "limits"}
-	waves       = []string{"sine", "square", "triangle", "sawtooth", "fullrect", "halfrect", "pulse", "noise"}
+	// Stock V1.2.0's thirteen, in its order (firmware siggen_wave.h). Firmware
+	// before the DAC2 generator had eight different ones under the same key.
+	waves = []string{"sine", "square", "sawtooth", "half-wave", "full-wave", "step", "rev-step",
+		"exp-rise", "exp-fall", "dc", "multi-tone", "sinc", "lorentz"}
 )
 
 // All is every known setting, in display order.
@@ -106,11 +110,12 @@ func init() {
 	add(Param{Name: "meter.hold", Key: proto.KeyMeterHold, Kind: Bool, Section: me, NeedMode: "meter"})
 
 	add(Param{Name: "sg.wave", Key: proto.KeySGWave, Kind: Enum, Enum: waves, Section: sg, NeedMode: "siggen"})
-	add(Param{Name: "sg.freq", Key: proto.KeySGFreq, Kind: Float, Unit: "Hz", Section: sg, NeedMode: "siggen", Help: "0.1..25k (device clamps)"})
-	add(Param{Name: "sg.amp", Key: proto.KeySGAmp, Kind: Float, Unit: "Vpp", Section: sg, NeedMode: "siggen", Help: "0..3.3 (device clamps)"})
-	add(Param{Name: "sg.offset", Key: proto.KeySGOffset, Kind: Float, Unit: "V", Section: sg, NeedMode: "siggen", Help: "-1.65..1.65 (device clamps)"})
-	add(Param{Name: "sg.duty", Key: proto.KeySGDuty, Kind: Int, Unit: "%", Section: sg, NeedMode: "siggen", Help: "10..90 (device clamps)"})
-	add(Param{Name: "sg.output", Key: proto.KeySGOutput, Kind: Bool, Section: sg, NeedMode: "siggen", Help: "reads back off in builds where DAC1 is the scope reference"})
+	add(Param{Name: "sg.freq", Key: proto.KeySGFreq, Kind: Float, Unit: "Hz", Section: sg, NeedMode: "siggen", Help: "1..50k, whole hertz (device rounds and clamps)"})
+	add(Param{Name: "sg.amp", Key: proto.KeySGAmp, Kind: Float, Unit: "V", Section: sg, NeedMode: "siggen", Help: "peak level 0..3.0 in 0.1 V steps; the output spans 0..amp"})
+	add(Param{Name: "sg.offset", Key: proto.KeySGOffset, Kind: Float, Unit: "V", Section: sg, Help: "always 0: the generator has no offset"})
+	add(Param{Name: "sg.duty", Key: proto.KeySGDuty, Kind: Int, Unit: "%", Section: sg, NeedMode: "siggen", Help: "0..100, square and sawtooth only"})
+	add(Param{Name: "sg.output", Key: proto.KeySGOutput, Kind: Bool, Section: sg, NeedMode: "siggen", Help: "the generator keeps running in every mode"})
+	add(Param{Name: "sg.freq.actual", Key: proto.KeySGFreqActual, Kind: Float, Unit: "Hz", Section: sg, Prec: 8, Help: "what TMR7 really produces; 0 while off"})
 }
 
 // Find returns the setting with this name (case-insensitive, '_' == '-').
@@ -253,7 +258,11 @@ func (p Param) Format(v proto.Value) string {
 	case Hex:
 		return fmt.Sprintf("0x%02X", v.Int)
 	case Float:
-		return strconv.FormatFloat(v.Float, 'g', 6, 64) + unitSuffix(p.Unit)
+		prec := 6
+		if p.Prec > 0 {
+			prec = p.Prec
+		}
+		return strconv.FormatFloat(v.Float, 'g', prec, 64) + unitSuffix(p.Unit)
 	default:
 		return strconv.FormatInt(v.Int, 10) + unitSuffix(p.Unit)
 	}

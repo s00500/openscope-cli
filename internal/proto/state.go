@@ -69,12 +69,13 @@ const (
 	KeyMeterRel      = 0x32
 	KeyMeterHold     = 0x33
 
-	KeySGWave   = 0x40
-	KeySGFreq   = 0x41
-	KeySGAmp    = 0x42
-	KeySGOffset = 0x43
-	KeySGDuty   = 0x44
-	KeySGOutput = 0x45
+	KeySGWave       = 0x40
+	KeySGFreq       = 0x41
+	KeySGAmp        = 0x42
+	KeySGOffset     = 0x43
+	KeySGDuty       = 0x44
+	KeySGOutput     = 0x45
+	KeySGFreqActual = 0x46
 )
 
 // KeyCh is the key of a per-channel field; ch is 0 (CH1) or 1 (CH2).
@@ -109,7 +110,8 @@ var keyTable = map[byte]KeyInfo{
 	KeyMeterRel: {VTU8, true}, KeyMeterHold: {VTU8, true},
 
 	KeySGWave: {VTU8, true}, KeySGFreq: {VTF32, true}, KeySGAmp: {VTF32, true},
-	KeySGOffset: {VTF32, true}, KeySGDuty: {VTU8, true}, KeySGOutput: {VTU8, true},
+	KeySGOffset: {VTF32, false}, KeySGDuty: {VTU8, true}, KeySGOutput: {VTU8, true},
+	KeySGFreqActual: {VTF32, false},
 }
 
 func init() {
