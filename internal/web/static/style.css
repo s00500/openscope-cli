@@ -122,7 +122,11 @@ button, input, select { font: inherit; color: inherit; }
 .battery .cap { fill: var(--ink-dim); stroke: none; }
 .battery .fill { fill: var(--ink); stroke: none; }
 .battery.low .fill { fill: var(--stop); }
-.battery.charging .fill { fill: var(--run); }
+.battery .plug { display: none; }
+.battery .plug rect { fill: var(--ink-dim); stroke: none; }
+.battery .plug path { fill: none; stroke: var(--ink-dim); stroke-width: 1.4; stroke-linecap: round; }
+.battery.usb .plug { display: block; }
+.battery.usb .cell { display: none; }
 
 .link { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-dim); }
 .lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--stop); box-shadow: 0 0 6px var(--stop); }

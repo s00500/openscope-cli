@@ -216,15 +216,14 @@ func newMeter(r proto.MeterReading) meterView {
 
 type statusView struct {
 	proto.Status
-	BatteryKnown    bool   `json:"battery_known"`
-	Charging        bool   `json:"charging"`
+	Power           string `json:"power"` // "usb", "battery" or "unknown"
 	BatteryCritical bool   `json:"battery_critical"`
 	CaptureReady    bool   `json:"capture_ready"`
 	Uptime          string `json:"uptime"`
 }
 
 func newStatus(s proto.Status) statusView {
-	return statusView{Status: s, BatteryKnown: s.BatteryKnown(), Charging: s.Charging(), BatteryCritical: s.BatteryCritical(),
+	return statusView{Status: s, Power: s.Power(), BatteryCritical: s.BatteryCritical(),
 		CaptureReady: s.CaptureReady(), Uptime: (time.Duration(s.UptimeMS) * time.Millisecond).Round(time.Second).String()}
 }
 

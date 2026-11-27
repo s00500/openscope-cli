@@ -47,7 +47,7 @@ func portsCmd() *cobra.Command {
 func infoCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "info",
-		Short: "Firmware version, mode, battery and whether remote control is available",
+		Short: "Firmware version, mode, power and whether remote control is available",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d, err := openDevice()
@@ -70,21 +70,21 @@ func infoCmd() *cobra.Command {
 				}
 			}
 			if flagJSON {
-				out := map[string]any{"port": d.Port(), "status": st, "remote_control": control}
+				out := map[string]any{"port": d.Port(), "status": st, "power": st.Power(), "remote_control": control}
 				if v := via(d); v != "" {
 					out["via"] = v
 				}
 				return printJSON(out)
 			}
-			batt := "unknown (no sample yet)"
-			if st.BatteryKnown() {
-				batt = fmt.Sprintf("%d%%  %d mV", st.BatteryPct, st.BatteryMV)
+			power := "battery, not measured yet"
+			if pct, mv, ok := st.Battery(); ok {
+				power = fmt.Sprintf("battery %d%%  %d mV", pct, mv)
 			}
-			if st.Charging() {
-				batt += "  charging"
+			if st.OnUSB() {
+				power = "USB (the battery is not measured while USB powers the scope)"
 			}
 			if st.BatteryCritical() {
-				batt += "  CRITICAL"
+				power += "  battery CRITICAL"
 			}
 			capture := "none yet"
 			if st.CaptureReady() {
@@ -95,7 +95,7 @@ func infoCmd() *cobra.Command {
 				{"firmware", st.FWVersion},
 				{"protocol", fmt.Sprintf("v%d", st.ProtoVersion)},
 				{"mode", st.ModeName()},
-				{"battery", batt},
+				{"power", power},
 				{"capture", capture},
 				{"uptime", (time.Duration(st.UptimeMS) * time.Millisecond).Round(time.Second).String()},
 				{"usb", fmt.Sprintf("%d tx stalls, %d self-heals", st.USBTxStalls, st.USBHeals)},

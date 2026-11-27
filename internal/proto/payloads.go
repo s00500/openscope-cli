@@ -75,10 +75,36 @@ type Status struct {
 }
 
 func (s Status) ModeName() string      { return ModeName(s.Mode) }
-func (s Status) Charging() bool        { return s.Flags&FlagCharging != 0 }
 func (s Status) CaptureReady() bool    { return s.Flags&FlagCaptureReady != 0 }
 func (s Status) BatteryCritical() bool { return s.Flags&FlagBattCritical != 0 }
 func (s Status) BatteryKnown() bool    { return s.Flags&FlagBattUnknown == 0 }
+
+// OnUSB reports external power. The firmware's "charging" flag means only
+// that the battery pin reads above 4.3 V, which only USB power does: it
+// cannot tell a charging cell from a full one.
+func (s Status) OnUSB() bool { return s.Flags&FlagCharging != 0 }
+
+// Battery is the cell's level, when there is a reading that holds now. On
+// USB power there is none: the pin then reads the supply, not the cell, and
+// the firmware keeps the average from before USB came on (of unknown age, or
+// empty when it booted on USB).
+func (s Status) Battery() (pct, mv int, ok bool) {
+	if s.OnUSB() || !s.BatteryKnown() {
+		return 0, 0, false
+	}
+	return s.BatteryPct, s.BatteryMV, true
+}
+
+// Power is "usb", "battery" (with a level from Battery) or "unknown".
+func (s Status) Power() string {
+	if s.OnUSB() {
+		return "usb"
+	}
+	if _, _, ok := s.Battery(); ok {
+		return "battery"
+	}
+	return "unknown"
+}
 
 const statusFixed = 17
 

@@ -126,7 +126,7 @@ func TestGoldenStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Mode != 2 || s.ModeName() != "siggen" || s.BatteryPct != 81 || s.BatteryMV != 4012 ||
-		!s.CaptureReady() || s.Charging() || !s.BatteryKnown() || s.UptimeMS != 123456 ||
+		!s.CaptureReady() || s.OnUSB() || !s.BatteryKnown() || s.UptimeMS != 123456 ||
 		s.USBTxStalls != 3 || s.USBHeals != 1 || s.FWVersion != "OpenScope Nov 25 2026 12:00:00" {
 		t.Fatalf("status decoded wrong: %+v", s)
 	}
@@ -134,6 +134,28 @@ func TestGoldenStatus(t *testing.T) {
 	bad[0] = 2
 	if _, err := ParseStatus(bad); err == nil {
 		t.Fatal("an unknown protocol major must be refused")
+	}
+}
+
+// The firmware's battery pin reads the USB supply while USB is connected,
+// and it keeps the level from before USB came on: no level is shown then.
+func TestBatteryLevelOnlyOnBatteryPower(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		st    Status
+		power string
+		pct   int
+		ok    bool
+	}{
+		{"on battery", Status{BatteryPct: 62, BatteryMV: 3870}, "battery", 62, true},
+		{"booted on USB", Status{Flags: FlagCharging | FlagBattUnknown}, "usb", 0, false},
+		{"USB plugged in later: stale level", Status{Flags: FlagCharging, BatteryPct: 62, BatteryMV: 3870}, "usb", 0, false},
+		{"no reading yet", Status{Flags: FlagBattUnknown}, "unknown", 0, false},
+	} {
+		pct, _, ok := c.st.Battery()
+		if c.st.Power() != c.power || pct != c.pct || ok != c.ok {
+			t.Errorf("%s: power %q, battery %d %v; want %q, %d %v", c.name, c.st.Power(), pct, ok, c.power, c.pct, c.ok)
+		}
 	}
 }
 

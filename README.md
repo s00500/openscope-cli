@@ -51,7 +51,7 @@ virtual COM port); pass `--port /dev/cu.usbmodem...` to pick one.
 | Command | What it does |
 |---|---|
 | `ports` | List candidate ports (by USB id) |
-| `info` | Firmware build, protocol version, mode, battery, capture state, USB health, whether remote control is available |
+| `info` | Firmware build, protocol version, mode, power (USB, or the battery level on battery), capture state, USB health, whether remote control is available |
 | `mode [name]` | Show or switch the mode: `scope`, `meter`, `siggen`, `settings` |
 | `get [name\|prefix ...]` | Read settings: all, or `trig`, `ch1`, `sg`, `sg.freq` and so on. `--json` for scripts |
 | `set name value ...` | Write settings. Every value is parsed before anything is sent; each reply is the device state read back, so a clamp or refusal is shown. `--switch` changes to the mode a setting needs |
@@ -194,6 +194,10 @@ The tool shows only what the instrument can back:
 - Hertz and s/div appear only when the timebase code in force has a measured
   sample rate, and the display and hardware agree on the code.
 - `~` marks provisional values, as on the LCD.
+- The battery level appears only on battery power. While USB powers the
+  scope, the firmware cannot measure the cell (its pin reads the supply), and
+  the level it keeps is from before USB came on, so the page and `info` say
+  "USB" instead.
 - The device never sends its demo trace; with no real capture the live view
   says so instead of drawing one.
 

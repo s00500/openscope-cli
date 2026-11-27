@@ -424,13 +424,20 @@ function renderStatus() {
   if (!s) return;
   const b = $('#battery');
   b.hidden = false;
-  const pct = s.battery_known ? Math.max(0, Math.min(100, s.battery_pct)) : 0;
-  $('#battery-text').textContent = s.battery_known ? `${pct}%` : '--';
+  // On USB power the firmware cannot measure the cell (the pin reads the
+  // supply), and the level it keeps is from before USB came on: no level then.
+  const usb = s.power === 'usb', known = s.power === 'battery';
+  const pct = known ? Math.max(0, Math.min(100, s.battery_pct)) : 0;
+  b.classList.toggle('usb', usb);
+  $('#battery-text').textContent = usb ? 'USB' : known ? `${pct}%` : '--';
   $('#battery-fill').setAttribute('width', String(17 * pct / 100));
-  b.classList.toggle('low', s.battery_critical || (s.battery_known && pct < 15));
-  b.classList.toggle('charging', s.charging);
-  b.title = [s.battery_known ? `${s.battery_mv} mV` : 'battery not sampled yet', s.charging ? 'charging' : '',
-    s.battery_critical ? 'critical' : '', `up ${s.uptime}`, `USB: ${s.usb_tx_stalls} stalls, ${s.usb_heals} self-heals`].filter(Boolean).join(', ');
+  b.classList.toggle('low', s.battery_critical || (known && pct < 15));
+  b.title = [
+    usb ? 'on USB power: the battery is not measured while USB powers the scope'
+      : known ? `battery ${s.battery_mv} mV` : 'battery not measured yet',
+    s.battery_critical ? 'battery critical' : '',
+    `up ${s.uptime}`, `USB: ${s.usb_tx_stalls} stalls, ${s.usb_heals} self-heals`,
+  ].filter(Boolean).join(', ');
 }
 
 function renderGenOn() {
