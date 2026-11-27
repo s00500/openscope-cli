@@ -173,10 +173,13 @@ each write is answered with the device's state read back, so a value the
 device clamped or refused shows up as such. A "mode" pair is applied first.
 
 Settings that drive hardware need their mode (ch1.vdiv needs scope, sg.freq
-needs siggen, meter.function needs meter); --switch changes mode as needed.`,
+needs siggen, meter.function needs meter); --switch changes mode as needed.
+
+Flags go before the settings, so negative values need no escaping.`,
 		Example: `  openscope set trig.mode normal trig.level 20
   openscope set mode siggen sg.wave square sg.freq 1k sg.amp 2.5
-  openscope set --switch meter.function ohm`,
+  openscope set --switch meter.function ohm
+  openscope set ch1.position -65 trig.level -20`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 || len(args)%2 != 0 {
 				return errors.New("need name value pairs")
@@ -280,6 +283,9 @@ needs siggen, meter.function needs meter); --switch changes mode as needed.`,
 		},
 	}
 	c.Flags().BoolVar(&autoSwitch, "switch", false, "switch the device to the mode a setting needs")
+	// Flags end at the first setting name, so a negative value
+	// (trig.level -20, ch1.position -65) is a value, not a shorthand flag.
+	c.Flags().SetInterspersed(false)
 	return c
 }
 

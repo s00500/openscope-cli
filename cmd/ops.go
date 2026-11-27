@@ -235,7 +235,7 @@ func captureCmd() *cobra.Command {
 			deadline := time.Now().Add(wait)
 			for len(all) < frames {
 				if time.Now().After(deadline) {
-					return fmt.Errorf("only %d of %d distinct captures within %s (NORMAL/SINGLE without a trigger?)", len(all), frames, wait)
+					return fmt.Errorf("only %d of %d distinct captures within %s (is the scope stopped, or NORMAL/SINGLE without a trigger?)", len(all), frames, wait)
 				}
 				ws, err := d.Waveform(mask)
 				if err != nil {
