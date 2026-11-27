@@ -3,7 +3,7 @@
 A command-line tool for the FNIRSI 2C53T running
 [OpenScope](https://github.com/DavidClawson/OpenScope-2C53T) firmware. It
 switches modes, reads and writes every setting, logs the multimeter, grabs scope
-captures, and shows a live scope view in the terminal.
+captures, and shows a live scope view in the terminal or in a browser.
 
 It speaks the OpenScope remote protocol (issue #10): binary frames on the same
 USB serial port as the ASCII debug shell.
@@ -17,6 +17,7 @@ openscope get trig
 openscope meter --log dmm.csv
 openscope capture --frames 10 --out run.csv
 openscope live
+openscope web --open
 openscope screenshot
 ```
 
@@ -25,9 +26,10 @@ openscope screenshot
 | Feature | Needs |
 |---|---|
 | `info`, `meter`, `capture`, `press` | PR #41 + #47 (binary protocol, `GET_WAVEFORM`) |
-| `mode`, `get`, `set`, `action`, keys in `live` | the M6 control surface (`feat/remote-control`, stacked on #47) |
+| `mode`, `get`, `set`, `action`, keys in `live`, `web` | the M6 control surface (`feat/remote-control`, stacked on #47) |
 | `screenshot` | any OpenScope build with `screen dumpbin`; pausing RUN for it needs the M6 surface |
 | `shell` | any OpenScope build (the plain debug shell) |
+| trigger level in volts, absolute volts, `chN.position` | `feat/remote-control` with the `trig.volts`, `chN.zero` and `chN.position` keys (2026-11-27); older builds show the level, the code and counts |
 
 On older firmware, `openscope info` says the binary protocol did not answer and
 `openscope shell version` still shows what is running.
@@ -58,6 +60,7 @@ virtual COM port); pass `--port /dev/cu.usbmodem...` to pick one.
 | `capture` | Capture summaries, or samples to `--out file.csv` / `file.json` |
 | `screenshot [file\|dir]` | Save the LCD as a PNG (`--scale`, `--region x,y,w,h`) |
 | `live` | Full-screen live view; press `?` for keys |
+| `web` | The instrument in a browser: live scope, meter with a reading log, generator, every setting, the device's screen and keys (`--addr`, `--open`) |
 | `shell [cmd]` | Debug-shell commands on the same port, interactive without arguments |
 
 ### Values
@@ -92,6 +95,41 @@ the wire; presses made meanwhile retarget it. The header shows where a setting
 is heading (`→ 0x12…`), and a capture taken at the old timebase or range stays
 dimmed, marked "previous setting", until a new one arrives.
 
+### Web UI
+
+`openscope web` serves the instrument at http://localhost:8053/. The page
+follows the device's mode:
+
+- **Scope**: the live trace placed as the LCD places it (true scale or autofit as
+  the device's graticule says; each channel's 0 V on the middle line, or in the
+  middle of its half when both are on), a 0 V tab per channel, the trigger level (in volts at the
+  probe tip where the firmware reports them) and trigger point, measurements per
+  channel, a hover readout (time from the trigger, and volts or counts), and
+  controls for run/stop, time/div, the trigger and both channels, including
+  their position (half a division per press, as MOVE > Position). The live
+  view's keys work here too (`x` picks the channel for the arrow keys, Shift with
+  them moves its position); press `?` for the list. "Save capture" downloads the capture on screen as CSV, in the
+  same columns as `capture --out`.
+- **Meter**: the reading as the LCD shows it, its flags, a chart, function and
+  hold/relative keys, and a log of every reading you can save as CSV (the same
+  columns as `meter --log`).
+- **Generator**: waveform, frequency, amplitude, duty and output.
+- Under every mode: a screenshot of the device's screen, its keys (one press
+  each), and a table of every setting with an editor for each writable one.
+
+It works like the live view: the server holds the port, polls the small STATE
+reply, fetches a capture only when the capture generation moves, and leaves the
+device alone while no page is open. Clicks add up while a write is on the wire
+(an amber light blinks on its way), and every key lights from the state the
+device reads back. Any number of tabs can watch at once. The server waits for
+the scope if it is not plugged in yet and follows it through a replug.
+
+The server listens on localhost only and refuses requests a page on another
+site could make through your browser (foreign host names, cross-origin and
+non-JSON writes). `--addr 0.0.0.0:8053` serves the network, for a tablet at the
+bench; there is no login, so anyone who can reach the port can change the
+scope's settings.
+
 ### Screenshots
 
 `openscope screenshot` saves what the LCD shows. It comes from the firmware's
@@ -106,8 +144,10 @@ capture anyway.
 
 The tool shows only what the instrument can back:
 
-- Volts appear only for ranges with a bench-measured gain, and only as amplitudes
-  (Vpp): the zero point is not calibrated. Other ranges show ADC counts.
+- Volts appear only for ranges with a bench-measured gain. Absolute volts (the
+  trigger level, a mean, a cursor) also need the channel's zero, which the
+  firmware reports per range since EXP-89; without it volts are amplitudes
+  (Vpp) only. Other ranges show ADC counts.
 - Hertz and s/div appear only when the timebase code in force has a measured
   sample rate, and the display and hardware agree on the code.
 - `~` marks provisional values, as on the LCD.
@@ -130,3 +170,6 @@ The gains and rates were measured on the project's bench unit #1, not on yours.
 - `internal/params` setting names, parsing and formatting.
 - `internal/tui` the live view. One goroutine owns the port, polls the small
   STATE reply and fetches 2 KB waveforms only when the capture generation moves.
+- `internal/web` the browser UI: the same single owner of the port, Server-Sent
+  Events out to every page, small JSON writes in, and the page itself (plain
+  HTML, CSS and JS embedded in the binary, no build step).

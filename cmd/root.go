@@ -39,7 +39,7 @@ what the instrument did.`,
 	root.PersistentFlags().BoolVar(&flagJSON, "json", false, "machine-readable output")
 
 	root.AddCommand(portsCmd(), infoCmd(), modeCmd(), getCmd(), setCmd(), paramsCmd(),
-		pressCmd(), actionCmd(), meterCmd(), captureCmd(), screenshotCmd(), liveCmd(), shellCmd())
+		pressCmd(), actionCmd(), meterCmd(), captureCmd(), screenshotCmd(), liveCmd(), webCmd(), shellCmd())
 	return root
 }
 

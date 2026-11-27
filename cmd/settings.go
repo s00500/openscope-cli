@@ -146,6 +146,13 @@ func derived(st proto.State, p params.Param) string {
 			mark = "~"
 		}
 		return fmt.Sprintf("  (%s%s/div)", mark, params.FormatSeconds(params.SecondsPerDiv(rate)))
+	case proto.KeyTrigLevel:
+		if v, ok := st.Get(proto.KeyTrigVolts); ok {
+			return fmt.Sprintf("  (%s at the probe tip)", params.SignedVolts(v.Float))
+		}
+		return "  (no volts on this range)"
+	case proto.KeyCh(0, proto.KeyChPosition), proto.KeyCh(1, proto.KeyChPosition):
+		return "  (" + params.PositionText(st.Int(p.Key, 0)) + ")"
 	case proto.KeyCh(0, proto.KeyChUVPerDiv), proto.KeyCh(1, proto.KeyChUVPerDiv):
 		uv := st.Int(p.Key, 0)
 		if uv == 0 {

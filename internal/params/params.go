@@ -35,7 +35,13 @@ type Param struct {
 	Help     string
 	NeedMode string // mode the device requires for a write ("" = any)
 	Prec     int    // significant digits for Float (0 = 6)
+	// Min and Max are the range the firmware accepts for an Int, Hex or Float
+	// setting; both 0 means no known range.
+	Min, Max float64
 }
+
+// Bounded reports whether the setting has a known range.
+func (p Param) Bounded() bool { return p.Min != 0 || p.Max != 0 }
 
 // Writable reports whether the device accepts writes to this key.
 func (p Param) Writable() bool {
@@ -78,7 +84,7 @@ func init() {
 	add(Param{Name: "persist", Key: proto.KeyPersist, Kind: Bool, Section: sys, Help: "trace persistence"})
 	add(Param{Name: "capture.gen", Key: proto.KeyFrameGen, Kind: Int, Section: sc, Help: "generation of the latest committed capture (0 = none)"})
 
-	add(Param{Name: "timebase", Key: proto.KeyTimebase, Kind: Hex, Section: sc, NeedMode: "scope", Help: "timebase code 0x00-0x14 (reg 0x01)"})
+	add(Param{Name: "timebase", Key: proto.KeyTimebase, Kind: Hex, Section: sc, NeedMode: "scope", Help: "timebase code 0x00-0x14 (reg 0x01)", Min: 0, Max: 0x14})
 	add(Param{Name: "timebase.hw", Key: proto.KeyTimebaseHW, Kind: Hex, Section: sc, Help: "code in force in the FPGA"})
 	add(Param{Name: "sample_rate", Key: proto.KeySampleRate, Kind: Int, Unit: "S/s", Section: sc, Help: "bench-measured; 0 = no trustworthy rate"})
 	add(Param{Name: "sample_rate.tier", Key: proto.KeyRateTier, Kind: Enum, Enum: tiers, Section: sc})
@@ -90,18 +96,24 @@ func init() {
 	add(Param{Name: "trig.mode", Key: proto.KeyTrigMode, Kind: Enum, Enum: trigModes, Section: sc})
 	add(Param{Name: "trig.edge", Key: proto.KeyTrigEdge, Kind: Enum, Enum: trigEdges, Section: sc})
 	add(Param{Name: "trig.source", Key: proto.KeyTrigSource, Kind: Enum, Enum: channels, Section: sc})
-	add(Param{Name: "trig.level", Key: proto.KeyTrigLevel, Kind: Int, Section: sc, NeedMode: "scope", Help: "-100..100"})
-	add(Param{Name: "trig.x", Key: proto.KeyTrigX, Kind: Int, Section: sc, Help: "trigger column 8..312"})
+	add(Param{Name: "trig.level", Key: proto.KeyTrigLevel, Kind: Int, Section: sc, NeedMode: "scope", Help: "-100..100", Min: -100, Max: 100})
+	add(Param{Name: "trig.x", Key: proto.KeyTrigX, Kind: Int, Section: sc, Help: "trigger column 8..312", Min: 8, Max: 312})
 	add(Param{Name: "trig.code", Key: proto.KeyTrigCode, Kind: Hex, Section: sc, Help: "reg 0x08 code in force"})
+	add(Param{Name: "trig.volts", Key: proto.KeyTrigVolts, Kind: Float, Unit: "V", Section: sc, Prec: 4,
+		Help: "trigger level in volts at the source's probe tip (EXP-89); absent without calibration"})
 	add(Param{Name: "active_ch", Key: proto.KeyActiveCh, Kind: Enum, Enum: channels, Section: sc, Help: "channel the device's UP/DOWN adjust"})
 	for c := 0; c < 2; c++ {
 		n := fmt.Sprintf("ch%d", c+1)
 		add(Param{Name: n + ".enabled", Key: proto.KeyCh(c, proto.KeyChEnabled), Kind: Bool, Section: sc})
-		add(Param{Name: n + ".vdiv", Key: proto.KeyCh(c, proto.KeyChVdiv), Kind: Int, Section: sc, NeedMode: "scope", Help: "frontend range 0..9"})
+		add(Param{Name: n + ".vdiv", Key: proto.KeyCh(c, proto.KeyChVdiv), Kind: Int, Section: sc, NeedMode: "scope", Help: "frontend range 0..9", Min: 0, Max: 9})
 		add(Param{Name: n + ".coupling", Key: proto.KeyCh(c, proto.KeyChCoupling), Kind: Enum, Enum: couplings, Section: sc, NeedMode: "scope", Help: "dc / ac (gnd has no hardware path)"})
 		add(Param{Name: n + ".probe", Key: proto.KeyCh(c, proto.KeyChProbe), Kind: Enum, Enum: probes, Section: sc})
 		add(Param{Name: n + ".uv_per_div", Key: proto.KeyCh(c, proto.KeyChUVPerDiv), Kind: Int, Unit: "uV/div", Section: sc, Help: "bench-measured gain; 0 = none"})
 		add(Param{Name: n + ".vdiv.tier", Key: proto.KeyCh(c, proto.KeyChVdivTier), Kind: Enum, Enum: tiers, Section: sc})
+		add(Param{Name: n + ".position", Key: proto.KeyCh(c, proto.KeyChPosition), Kind: Int, Section: sc, Min: -130, Max: 130,
+			Help: "vertical position, LCD rows up: 26 per division (MOVE > Position)"})
+		add(Param{Name: n + ".zero", Key: proto.KeyCh(c, proto.KeyChZero), Kind: Float, Unit: "counts", Section: sc, Prec: 4,
+			Help: "where 0 V lands in record counts (EXP-89); absent without calibration"})
 	}
 
 	add(Param{Name: "meter.function", Key: proto.KeyMeterFunction, Kind: Enum, Enum: meterFuncs, Section: me, NeedMode: "meter"})
@@ -110,10 +122,10 @@ func init() {
 	add(Param{Name: "meter.hold", Key: proto.KeyMeterHold, Kind: Bool, Section: me, NeedMode: "meter"})
 
 	add(Param{Name: "sg.wave", Key: proto.KeySGWave, Kind: Enum, Enum: waves, Section: sg, NeedMode: "siggen"})
-	add(Param{Name: "sg.freq", Key: proto.KeySGFreq, Kind: Float, Unit: "Hz", Section: sg, NeedMode: "siggen", Help: "1..50k, whole hertz (device rounds and clamps)"})
-	add(Param{Name: "sg.amp", Key: proto.KeySGAmp, Kind: Float, Unit: "V", Section: sg, NeedMode: "siggen", Help: "peak level 0..3.0 in 0.1 V steps; the output spans 0..amp"})
+	add(Param{Name: "sg.freq", Key: proto.KeySGFreq, Kind: Float, Unit: "Hz", Section: sg, NeedMode: "siggen", Help: "1..50k, whole hertz (device rounds and clamps)", Min: 1, Max: 50000})
+	add(Param{Name: "sg.amp", Key: proto.KeySGAmp, Kind: Float, Unit: "V", Section: sg, NeedMode: "siggen", Help: "peak level 0..3.0 in 0.1 V steps; the output spans 0..amp", Min: 0, Max: 3})
 	add(Param{Name: "sg.offset", Key: proto.KeySGOffset, Kind: Float, Unit: "V", Section: sg, Help: "always 0: the generator has no offset"})
-	add(Param{Name: "sg.duty", Key: proto.KeySGDuty, Kind: Int, Unit: "%", Section: sg, NeedMode: "siggen", Help: "0..100, square and sawtooth only"})
+	add(Param{Name: "sg.duty", Key: proto.KeySGDuty, Kind: Int, Unit: "%", Section: sg, NeedMode: "siggen", Help: "0..100, square and sawtooth only", Min: 0, Max: 100})
 	add(Param{Name: "sg.output", Key: proto.KeySGOutput, Kind: Bool, Section: sg, NeedMode: "siggen", Help: "the generator keeps running in every mode"})
 	add(Param{Name: "sg.freq.actual", Key: proto.KeySGFreqActual, Kind: Float, Unit: "Hz", Section: sg, Prec: 8, Help: "what TMR7 really produces; 0 while off"})
 }

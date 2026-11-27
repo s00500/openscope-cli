@@ -485,7 +485,7 @@ func (m *model) describe(k byte) string {
 	case proto.KeyTimebase:
 		return "time/div " + m.timebaseText()
 	case proto.KeyTrigLevel:
-		return fmt.Sprintf("trigger level %+d (code 0x%02X)", m.st.Int(proto.KeyTrigLevel, 0), m.st.Int(proto.KeyTrigCode, 0))
+		return "trigger level " + params.TrigLevelText(m.st)
 	}
 	for c := 0; c < 2; c++ {
 		if k == proto.KeyCh(c, proto.KeyChVdiv) {
@@ -498,41 +498,11 @@ func (m *model) describe(k byte) string {
 
 // timebaseText is s/div and rate when the code in force has a measured rate,
 // else the code and why there is no time scale.
-func (m *model) timebaseText() string {
-	code := m.st.Int(proto.KeyTimebase, -1)
-	rate := float64(m.st.Int(proto.KeySampleRate, 0))
-	if rate <= 0 {
-		why := "no measured rate for this code"
-		if hw, ok := m.st.Get(proto.KeyTimebaseHW); ok && int(hw.Int) != code {
-			why = fmt.Sprintf("hardware is at 0x%02X", hw.Int)
-		}
-		return fmt.Sprintf("--/div (0x%02X, %s)", code, why)
-	}
-	mark := ""
-	if m.st.Int(proto.KeyRateTier, 0) == 1 {
-		mark = "~"
-	}
-	return fmt.Sprintf("%s%s/div  %s  (0x%02X)", mark, params.FormatSeconds(params.SecondsPerDiv(rate)), fmtRate(rate), code)
-}
+func (m *model) timebaseText() string { return params.TimebaseText(m.st) }
 
 // vdivText is V/div (probe applied) for a calibrated range, else the range
 // and that the trace is in counts.
-func (m *model) vdivText(c int) string {
-	r := m.st.Int(proto.KeyCh(c, proto.KeyChVdiv), 0)
-	uv := float64(m.st.Int(proto.KeyCh(c, proto.KeyChUVPerDiv), 0))
-	if uv <= 0 {
-		return fmt.Sprintf("counts (range %d is not calibrated)", r)
-	}
-	v := uv / 1e6
-	if m.st.Int(proto.KeyCh(c, proto.KeyChProbe), 0) == 1 {
-		v *= 10
-	}
-	mark := ""
-	if m.st.Int(proto.KeyCh(c, proto.KeyChVdivTier), 0) == 1 {
-		mark = "~"
-	}
-	return fmt.Sprintf("%s%s/div (range %d)", mark, params.FormatVolts(v), r)
-}
+func (m *model) vdivText(c int) string { return params.VdivText(m.st, c) }
 
 // pendText is " → <target>…" while a key is on its way, else "".
 func (m *model) pendText(k byte, f func(int) string) string {
@@ -610,9 +580,9 @@ func (m *model) headerView() string {
 	run += m.pendText(proto.KeyRunning, func(v int) string { return map[int]string{0: "STOP", 1: "RUN"}[v] })
 	hex := func(v int) string { return fmt.Sprintf("0x%02X", v) }
 	edge := map[int]string{0: "↑", 1: "↓"}[m.st.Int(proto.KeyTrigEdge, 0)]
-	trig := fmt.Sprintf("Trig %s %s %s level %+d (0x%02X)",
+	trig := fmt.Sprintf("Trig %s %s %s level %s",
 		strings.ToUpper(m.fmtVal("trig.mode")), edge, strings.ToUpper(m.fmtVal("trig.source")),
-		m.st.Int(proto.KeyTrigLevel, 0), m.st.Int(proto.KeyTrigCode, 0)) +
+		params.TrigLevelText(m.st)) +
 		m.pendText(proto.KeyTrigLevel, func(v int) string { return fmt.Sprintf("%+d", v) })
 	fps := ""
 	if n := len(m.frames); n >= 2 {
@@ -632,16 +602,6 @@ func (m *model) headerView() string {
 		styDim.Render(fps),
 	}
 	return strings.Join(parts, styDim.Render("  │  "))
-}
-
-func fmtRate(r float64) string {
-	switch {
-	case r >= 1e6:
-		return fmt.Sprintf("%.3g MS/s", r/1e6)
-	case r >= 1e3:
-		return fmt.Sprintf("%.4g kS/s", r/1e3)
-	}
-	return fmt.Sprintf("%.0f S/s", r)
 }
 
 func (m *model) chanLabel(c int) string {

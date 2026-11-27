@@ -209,6 +209,7 @@ func TestGoldenState(t *testing.T) {
 		{KeyCountsPerDiv, 32}, {KeyTrigLevel, -37}, {KeyTrigCode, 0x56},
 		{KeyCh(0, KeyChVdiv), 6}, {KeyCh(0, KeyChUVPerDiv), 1264486},
 		{KeyCh(1, KeyChCoupling), 1}, {KeySGFreq, 1234.5}, {KeySGOffset, -0.25},
+		{KeyCh(1, KeyChPosition), -39}, {KeyCh(0, KeyChZero), 44.75}, {KeyTrigVolts, -1.25},
 	}
 	for _, c := range checks {
 		v, ok := s.Get(c.k)

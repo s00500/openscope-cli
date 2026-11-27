@@ -63,6 +63,8 @@ const (
 	KeyChProbe    = 3
 	KeyChUVPerDiv = 4
 	KeyChVdivTier = 5
+	KeyChPosition = 6 // i16 LCD rows up, 26 per division (MOVE > Position)
+	KeyChZero     = 7 // f32 RO where 0 V lands in record counts (EXP-89)
 
 	KeyMeterFunction = 0x30
 	KeyMeterLayout   = 0x31
@@ -76,6 +78,11 @@ const (
 	KeySGDuty       = 0x44
 	KeySGOutput     = 0x45
 	KeySGFreqActual = 0x46
+
+	// KeyTrigVolts is the hardware trigger level in volts at the source's
+	// probe tip (EXP-89). It and the channel zeros are absent while there is
+	// no calibration to say them with.
+	KeyTrigVolts = 0x50
 )
 
 // KeyCh is the key of a per-channel field; ch is 0 (CH1) or 1 (CH2).
@@ -112,6 +119,7 @@ var keyTable = map[byte]KeyInfo{
 	KeySGWave: {VTU8, true}, KeySGFreq: {VTF32, true}, KeySGAmp: {VTF32, true},
 	KeySGOffset: {VTF32, false}, KeySGDuty: {VTU8, true}, KeySGOutput: {VTU8, true},
 	KeySGFreqActual: {VTF32, false},
+	KeyTrigVolts:    {VTF32, false},
 }
 
 func init() {
@@ -122,6 +130,8 @@ func init() {
 		keyTable[KeyCh(ch, KeyChProbe)] = KeyInfo{VTU8, true}
 		keyTable[KeyCh(ch, KeyChUVPerDiv)] = KeyInfo{VTU32, false}
 		keyTable[KeyCh(ch, KeyChVdivTier)] = KeyInfo{VTU8, false}
+		keyTable[KeyCh(ch, KeyChPosition)] = KeyInfo{VTI16, true}
+		keyTable[KeyCh(ch, KeyChZero)] = KeyInfo{VTF32, false}
 	}
 }
 

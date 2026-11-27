@@ -61,6 +61,9 @@ static void state(esp_state_writer_t *w) {
     esp_state_put_int(w, ESP_KEY_CH_BASE(1) + ESP_KEY_CH_COUPLING, 1);
     esp_state_put_f32(w, ESP_KEY_SG_FREQ, 1234.5f);
     esp_state_put_f32(w, ESP_KEY_SG_OFFSET, -0.25f);
+    esp_state_put_int(w, ESP_KEY_CH_BASE(1) + ESP_KEY_CH_POSITION, -39);
+    esp_state_put_f32(w, ESP_KEY_CH_BASE(0) + ESP_KEY_CH_ZERO, 44.75f);
+    esp_state_put_f32(w, ESP_KEY_TRIG_VOLTS, -1.25f);
 }
 static esp_apply_result_t ps(uint8_t k, const esp_value_t *v) { (void)k; (void)v; return ESP_APPLY_HW_REFUSED; }
 

@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OpenScope</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="6"/><path d="M5 18c3 0 3.5-9 6.5-9s3.5 14 6.5 14 3.5-9 6.5-9H28"/></svg>
+    <div class="who">
+      <span class="wordmark">OpenScope</span>
+      <span class="where" id="where">looking for the scope</span>
+    </div>
+  </div>
+
+  <nav class="modes" aria-label="Device mode">
+    <button class="key" data-mode="scope" title="Switch the device to scope mode (m)"><i class="led"></i>Scope</button>
+    <button class="key" data-mode="meter" title="Switch the device to meter mode"><i class="led"></i>Meter</button>
+    <button class="key" data-mode="siggen" title="Switch the device to generator mode"><i class="led"></i>Generator</button>
+    <button class="key" data-mode="settings" title="Open the device's settings menu"><i class="led"></i>Settings</button>
+  </nav>
+
+  <div class="vitals">
+    <span class="gen-on" id="gen-on" hidden></span>
+    <span class="battery" id="battery" hidden><svg viewBox="0 0 24 12" aria-hidden="true"><rect x=".5" y=".5" width="20" height="11" rx="2"/><rect class="cap" x="21" y="3.5" width="2.5" height="5" rx="1"/><rect class="fill" id="battery-fill" x="2" y="2" width="17" height="8" rx="1"/></svg><span id="battery-text"></span></span>
+    <span class="link" id="link"><i class="lamp"></i><span id="link-text">Connecting</span></span>
+  </div>
+</header>
+
+<div class="banner" id="banner" hidden></div>
+
+<main id="main">
+
+  <section class="panel" id="panel-none" data-for="none">
+    <div class="glass empty-glass">
+      <p class="glass-msg" id="none-msg">Waiting for the scope.</p>
+    </div>
+  </section>
+
+  <!-- Scope -->
+  <section class="panel scope" data-for="scope" hidden>
+    <div class="glass scope-glass">
+      <div class="glass-head">
+        <span class="runstate" id="runstate">RUN</span>
+        <span id="head-h"></span>
+        <span id="head-trig"></span>
+        <span class="head-note" id="head-view"></span>
+        <span class="head-right">
+          <span class="head-note" id="head-age"></span>
+          <span class="head-tag" id="head-frozen" hidden>Frozen</span>
+          <span class="head-dim" id="head-rate"></span>
+        </span>
+      </div>
+      <div class="plot" id="plot">
+        <canvas id="scope-canvas"></canvas>
+        <p class="glass-msg" id="scope-msg" hidden></p>
+        <span class="readout" id="scope-readout" hidden></span>
+      </div>
+      <div class="glass-foot" id="scope-meas"></div>
+    </div>
+
+    <div class="scope-side">
+      <fieldset class="group">
+        <legend>Acquisition</legend>
+        <div class="row">
+          <button class="key big runkey" id="runkey" data-toggle="running" title="Run or stop acquisition (space)"><i class="led"></i><span id="runkey-text">Run / Stop</span></button>
+        </div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend>Horizontal</legend>
+        <div class="stepper">
+          <button class="key sq" data-step="timebase" data-delta="-1" title="Shorter time/div (←)" aria-label="Shorter time per division">−</button>
+          <div class="stepper-val"><b id="tb-main">--</b><small id="tb-sub"></small></div>
+          <button class="key sq" data-step="timebase" data-delta="1" title="Longer time/div (→)" aria-label="Longer time per division">+</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend>Trigger</legend>
+        <div class="row fill" role="group" aria-label="Trigger mode">
+          <button class="key" data-set="trig.mode" data-value="auto"><i class="led"></i>Auto</button>
+          <button class="key" data-set="trig.mode" data-value="normal"><i class="led"></i>Normal</button>
+          <button class="key" data-set="trig.mode" data-value="single"><i class="led"></i>Single</button>
+        </div>
+        <div class="row fill" role="group" aria-label="Trigger edge">
+          <button class="key" data-set="trig.edge" data-value="rising"><i class="led"></i>Rising ↑</button>
+          <button class="key" data-set="trig.edge" data-value="falling"><i class="led"></i>Falling ↓</button>
+        </div>
+        <div class="row fill" role="group" aria-label="Trigger source">
+          <button class="key ch1" data-set="trig.source" data-value="ch1"><i class="led"></i>From CH1</button>
+          <button class="key ch2" data-set="trig.source" data-value="ch2"><i class="led"></i>From CH2</button>
+        </div>
+        <label class="slider">
+          <span>Level <b id="trig-level">--</b><small id="trig-code"></small></span>
+          <input type="range" min="-100" max="100" step="1" data-range="trig.level" aria-label="Trigger level">
+        </label>
+        <div class="row fill">
+          <button class="key" data-step="trig.level" data-delta="-5" title="Level −5 ([)">−5</button>
+          <button class="key" data-set="trig.level" data-value="0">0</button>
+          <button class="key" data-step="trig.level" data-delta="5" title="Level +5 (])">+5</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend>View on this page</legend>
+        <div class="row" role="group" aria-label="Divisions shown">
+          <button class="key" data-divs="10"><i class="led"></i>10 div</button>
+          <button class="key" data-divs="20"><i class="led"></i>20</button>
+          <button class="key" data-divs="28"><i class="led"></i>28</button>
+        </div>
+        <div class="row">
+          <button class="key" id="autofit" title="Fit each trace into its band, as the device does with the autofit graticule (z)"><i class="led"></i>Autofit</button>
+          <button class="key" id="freeze" title="Stop updating the trace on this page (f)"><i class="led"></i>Freeze</button>
+        </div>
+        <div class="row">
+          <button class="key" id="save-capture" title="Download the capture on screen as CSV">Save capture</button>
+          <button class="key ghost" id="help-open" title="Keyboard shortcuts (?)">Keys</button>
+        </div>
+      </fieldset>
+    </div>
+
+    <div class="channels">
+      <fieldset class="group chan" data-ch="0">
+        <legend>CH1</legend>
+        <div class="row">
+          <button class="key ch1" data-toggle="ch1.enabled" title="CH1 on or off (1)"><i class="led"></i>On</button>
+          <div class="stepper small">
+            <button class="key sq" data-step="ch1.vdiv" data-delta="-1" aria-label="CH1 smaller volts per division">−</button>
+            <div class="stepper-val"><b data-vdiv="0">--</b><small data-vdiv-sub="0"></small></div>
+            <button class="key sq" data-step="ch1.vdiv" data-delta="1" aria-label="CH1 larger volts per division">+</button>
+          </div>
+        </div>
+        <div class="row">
+          <button class="key" data-set="ch1.coupling" data-value="dc"><i class="led"></i>DC</button>
+          <button class="key" data-set="ch1.coupling" data-value="ac"><i class="led"></i>AC</button>
+          <span class="sep"></span>
+          <button class="key" data-set="ch1.probe" data-value="x1"><i class="led"></i>×1</button>
+          <button class="key" data-set="ch1.probe" data-value="x10"><i class="led"></i>×10</button>
+        </div>
+        <div class="row">
+          <span class="row-label">Position</span>
+          <div class="stepper small">
+            <button class="key sq" data-step="ch1.position" data-delta="-13" aria-label="Move CH1 down half a division">▼</button>
+            <div class="stepper-val"><b data-pos="0">--</b></div>
+            <button class="key sq" data-step="ch1.position" data-delta="13" aria-label="Move CH1 up half a division">▲</button>
+          </div>
+          <button class="key" data-set="ch1.position" data-value="0" title="Back to the middle">Center</button>
+        </div>
+      </fieldset>
+      <fieldset class="group chan" data-ch="1">
+        <legend>CH2</legend>
+        <div class="row">
+          <button class="key ch2" data-toggle="ch2.enabled" title="CH2 on or off (2)"><i class="led"></i>On</button>
+          <div class="stepper small">
+            <button class="key sq" data-step="ch2.vdiv" data-delta="-1" aria-label="CH2 smaller volts per division">−</button>
+            <div class="stepper-val"><b data-vdiv="1">--</b><small data-vdiv-sub="1"></small></div>
+            <button class="key sq" data-step="ch2.vdiv" data-delta="1" aria-label="CH2 larger volts per division">+</button>
+          </div>
+        </div>
+        <div class="row">
+          <button class="key" data-set="ch2.coupling" data-value="dc"><i class="led"></i>DC</button>
+          <button class="key" data-set="ch2.coupling" data-value="ac"><i class="led"></i>AC</button>
+          <span class="sep"></span>
+          <button class="key" data-set="ch2.probe" data-value="x1"><i class="led"></i>×1</button>
+          <button class="key" data-set="ch2.probe" data-value="x10"><i class="led"></i>×10</button>
+        </div>
+        <div class="row">
+          <span class="row-label">Position</span>
+          <div class="stepper small">
+            <button class="key sq" data-step="ch2.position" data-delta="-13" aria-label="Move CH2 down half a division">▼</button>
+            <div class="stepper-val"><b data-pos="1">--</b></div>
+            <button class="key sq" data-step="ch2.position" data-delta="13" aria-label="Move CH2 up half a division">▲</button>
+          </div>
+          <button class="key" data-set="ch2.position" data-value="0" title="Back to the middle">Center</button>
+        </div>
+      </fieldset>
+    </div>
+  </section>
+
+  <!-- Meter -->
+  <section class="panel meter" data-for="meter" hidden>
+    <div class="glass meter-glass">
+      <div class="glass-head">
+        <span id="meter-func"></span>
+        <span class="head-right" id="meter-flags"></span>
+      </div>
+      <div class="meter-read">
+        <span class="meter-value" id="meter-value">--</span>
+        <span class="meter-unit" id="meter-unit"></span>
+      </div>
+      <div class="meter-chart"><canvas id="meter-canvas"></canvas></div>
+      <div class="glass-foot meter-stats" id="meter-stats"></div>
+    </div>
+
+    <div class="meter-side">
+      <fieldset class="group">
+        <legend>Function</legend>
+        <div class="keygrid" id="meter-funcs"></div>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Reading</legend>
+        <div class="row">
+          <button class="key" data-toggle="meter.rel" title="Show readings relative to the current one"><i class="led"></i>Relative</button>
+          <button class="key" data-toggle="meter.hold"><i class="led"></i>Hold</button>
+          <button class="key" id="meter-reset" title="Clear the device's min, max and average">Reset min/max</button>
+        </div>
+        <label class="field">
+          <span>Device layout</span>
+          <select data-select="meter.layout"></select>
+        </label>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Log on this page</legend>
+        <p class="note" id="meter-log-note">No readings yet.</p>
+        <div class="row">
+          <button class="key" id="meter-save" disabled>Save CSV</button>
+          <button class="key ghost" id="meter-clear" disabled>Clear</button>
+        </div>
+      </fieldset>
+    </div>
+  </section>
+
+  <!-- Generator -->
+  <section class="panel gen" data-for="siggen" hidden>
+    <div class="glass gen-glass">
+      <div class="glass-head">
+        <span class="runstate" id="gen-state">OFF</span>
+        <span id="gen-wave"></span>
+        <span class="head-right head-dim" id="gen-actual"></span>
+      </div>
+      <div class="gen-plot"><canvas id="gen-canvas"></canvas></div>
+      <div class="glass-foot gen-read">
+        <span><small>Frequency</small><b id="gen-freq">--</b></span>
+        <span><small>Amplitude</small><b id="gen-amp">--</b></span>
+        <span id="gen-duty-read"><small>Duty</small><b id="gen-duty">--</b></span>
+      </div>
+    </div>
+
+    <div class="gen-side">
+      <fieldset class="group">
+        <legend>Output</legend>
+        <button class="key big outkey" data-toggle="sg.output" title="The generator keeps running in every mode"><i class="led"></i><span id="out-text">Output</span></button>
+        <p class="note">The output keeps running when the device changes mode.</p>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Frequency</legend>
+        <form class="entry" id="freq-form">
+          <button type="button" class="key sq" id="freq-down" title="Divide by 10" aria-label="Divide frequency by 10">÷10</button>
+          <input id="freq-input" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Frequency in hertz, such as 1k or 2500">
+          <span class="unit">Hz</span>
+          <button type="button" class="key sq" id="freq-up" title="Multiply by 10" aria-label="Multiply frequency by 10">×10</button>
+        </form>
+        <p class="note">1 Hz to 50 kHz in whole hertz. Type 2.5k or 440.</p>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Level</legend>
+        <label class="slider">
+          <span>Amplitude <b id="amp-val">--</b></span>
+          <input type="range" min="0" max="3" step="0.1" data-range="sg.amp" aria-label="Amplitude">
+        </label>
+        <label class="slider" id="duty-slider">
+          <span>Duty <b id="duty-val">--</b></span>
+          <input type="range" min="0" max="100" step="1" data-range="sg.duty" aria-label="Duty cycle">
+        </label>
+        <p class="note">The output spans 0 V to the amplitude. Duty applies to square and sawtooth.</p>
+      </fieldset>
+    </div>
+
+    <fieldset class="group gen-waves">
+      <legend>Waveform</legend>
+      <div class="wavegrid" id="wavegrid"></div>
+    </fieldset>
+  </section>
+
+  <!-- Settings menu on the device -->
+  <section class="panel" data-for="settings" hidden>
+    <div class="glass empty-glass">
+      <p class="glass-msg">The scope is showing its settings menu. Move through it with the device keys below, or change any setting in the table.</p>
+    </div>
+  </section>
+</main>
+
+<section class="lower">
+  <fieldset class="group device-group">
+    <legend>Device</legend>
+    <div class="device-face">
+      <div class="screen-col">
+        <div class="lcd" id="lcd">
+          <img id="lcd-img" alt="The device's screen" hidden>
+          <p class="lcd-empty" id="lcd-empty">Take a screenshot to see what the device shows.</p>
+        </div>
+        <div class="row">
+          <button class="key" id="shot" title="Capture the device's screen (S)">Take screenshot</button>
+          <a class="key ghost" id="shot-save" aria-disabled="true">Save PNG</a>
+          <button class="key" id="shot-auto" title="Take a new screenshot after each key press"><i class="led"></i>After each key</button>
+        </div>
+        <p class="note">On a running scope the screenshot pauses RUN for a moment so the trace does not tear it.</p>
+      </div>
+      <div class="keys-col" role="group" aria-label="Device keys">
+        <div class="pad">
+          <div class="fkeys" id="fkeys"></div>
+          <div class="dpad">
+            <button class="key" data-press="UP" aria-label="Up">▲</button>
+            <button class="key" data-press="LEFT" aria-label="Left">◀</button>
+            <button class="key ok" data-press="OK">OK</button>
+            <button class="key" data-press="RIGHT" aria-label="Right">▶</button>
+            <button class="key" data-press="DOWN" aria-label="Down">▼</button>
+          </div>
+        </div>
+        <p class="note">Each key is one press on the device, as if you pressed it yourself. Power stays on the device.</p>
+      </div>
+    </div>
+  </fieldset>
+</section>
+
+<section class="all">
+  <details id="all-settings">
+    <summary>All settings</summary>
+    <div class="all-body">
+      <table class="settings" id="settings-table">
+        <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Notes</th></tr></thead>
+      </table>
+      <p class="note" id="unknown-keys" hidden></p>
+      <div class="row">
+        <button class="key" id="save-flash" title="Settings are saved by the device on its own schedule; this commits them now">Save settings to flash</button>
+      </div>
+    </div>
+  </details>
+</section>
+
+<div class="status" id="status" role="status" aria-live="polite"></div>
+
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Keys</h2>
+  <div class="help-cols">
+    <div>
+      <h3>Acquisition</h3>
+      <dl><dt>Space</dt><dd>Run or stop</dd><dt>← →</dt><dd>Time/div shorter or longer</dd><dt>m</dt><dd>Switch the device to scope mode</dd></dl>
+      <h3>Channels</h3>
+      <dl><dt>x</dt><dd>Pick CH1 or CH2 for ↑ ↓ (or click its box)</dd><dt>↑ ↓</dt><dd>V/div larger or smaller</dd><dt>1 2</dt><dd>CH1 or CH2 on or off</dd><dt>c</dt><dd>Coupling DC or AC</dd><dt>p</dt><dd>Probe ×1 or ×10</dd><dt>⇧ ↑ ↓</dt><dd>Position up or down half a division</dd></dl>
+    </div>
+    <div>
+      <h3>Trigger</h3>
+      <dl><dt>t</dt><dd>Mode auto, normal, single</dd><dt>e</dt><dd>Edge rising or falling</dd><dt>s</dt><dd>Source CH1 or CH2</dd><dt>[ ]</dt><dd>Level −5 or +5</dd></dl>
+      <h3>This page</h3>
+      <dl><dt>+ −</dt><dd>Show 10, 20 or 28 divisions</dd><dt>z</dt><dd>Vertical autofit</dd><dt>f</dt><dd>Freeze the trace</dd><dt>S</dt><dd>Screenshot of the device</dd><dt>?</dt><dd>These keys</dd></dl>
+    </div>
+  </div>
+  <p class="note">Keys that change the device show the state it reads back. Presses add up while the device catches up; a blinking amber light is a change on its way. Volts and hertz appear only where the firmware has a measured gain or rate, and ~ marks a provisional value.</p>
+  <form method="dialog"><button class="key">Close</button></form>
+</dialog>
+
+</body>
+</html>

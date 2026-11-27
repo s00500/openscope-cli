@@ -85,8 +85,8 @@ func TestFormatRoundTrip(t *testing.T) {
 }
 
 func TestMatch(t *testing.T) {
-	if n := len(Match("ch2")); n != 6 {
-		t.Errorf("ch2.* = %d params, want 6", n)
+	if n := len(Match("ch2")); n != 8 {
+		t.Errorf("ch2.* = %d params, want 8", n)
 	}
 	if n := len(Match("")); n != len(All) {
 		t.Errorf("empty prefix = %d, want all %d", n, len(All))
