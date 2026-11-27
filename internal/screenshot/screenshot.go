@@ -41,7 +41,7 @@ type Result struct {
 }
 
 // Capture takes one screenshot following Options.
-func Capture(d *device.Device, opt Options) (Result, error) {
+func Capture(d device.Scope, opt Options) (Result, error) {
 	if opt.Tries <= 0 {
 		opt.Tries = 2
 	}

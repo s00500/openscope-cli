@@ -30,7 +30,7 @@ var fallbackGlobs = []string{"/dev/cu.usbmodem*", "/dev/ttyACM*"}
 var ErrNoDevice = errors.New("no OpenScope found")
 
 // ErrBusy means the port exists but another process has it open.
-var ErrBusy = errors.New("port in use by another process (only one client at a time; is `openscope live` running?)")
+var ErrBusy = errors.New("port in use by another process")
 
 // Port is one candidate port.
 type Port struct {

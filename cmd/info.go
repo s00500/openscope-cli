@@ -70,7 +70,11 @@ func infoCmd() *cobra.Command {
 				}
 			}
 			if flagJSON {
-				return printJSON(map[string]any{"port": d.Port(), "status": st, "remote_control": control})
+				out := map[string]any{"port": d.Port(), "status": st, "remote_control": control}
+				if v := via(d); v != "" {
+					out["via"] = v
+				}
+				return printJSON(out)
 			}
 			batt := "unknown (no sample yet)"
 			if st.BatteryKnown() {
@@ -96,6 +100,9 @@ func infoCmd() *cobra.Command {
 				{"uptime", (time.Duration(st.UptimeMS) * time.Millisecond).Round(time.Second).String()},
 				{"usb", fmt.Sprintf("%d tx stalls, %d self-heals", st.USBTxStalls, st.USBHeals)},
 				{"remote control", control},
+			}
+			if v := via(d); v != "" {
+				rows = append(rows, [2]string{"via", v})
 			}
 			for _, r := range rows {
 				fmt.Printf("%-15s %s\n", r[0], r[1])

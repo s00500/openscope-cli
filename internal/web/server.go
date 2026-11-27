@@ -22,8 +22,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/s00500/openscope-cli/internal/broker"
+	"github.com/s00500/openscope-cli/internal/device"
 	"github.com/s00500/openscope-cli/internal/params"
 	"github.com/s00500/openscope-cli/internal/proto"
 )
@@ -34,16 +37,7 @@ var staticFiles embed.FS
 // Instrument is what the server needs from an open OpenScope (Device in
 // production, a fake in tests).
 type Instrument interface {
-	Port() string
-	Close() error
-	ReadStatus() (proto.Status, error)
-	State() (proto.State, error)
-	SetMode(mode byte) (proto.State, error)
-	SetParam(key byte, num float64) (proto.State, error)
-	Waveform(mask byte) ([]proto.Waveform, error)
-	Meter() (proto.MeterReading, error)
-	Action(action, arg byte) error
-	Press(id byte) error
+	device.Scope
 	// ScreenPNG captures the LCD as a PNG, each pixel scale x scale, with a
 	// note on how it was taken.
 	ScreenPNG(scale int) ([]byte, string, error)
@@ -61,6 +55,11 @@ type Options struct {
 	AnyHost bool
 	// Logf reports connection changes (default: silent).
 	Logf func(format string, args ...any)
+	// Broker, when set, is the socket other openscope commands reach the
+	// device through while this server holds it (see package broker).
+	Broker net.Listener
+	// URL is the page's address, told to those commands.
+	URL string
 }
 
 // Server is the web UI for one device.
@@ -71,7 +70,8 @@ type Server struct {
 	wake chan struct{}
 	mux  *http.ServeMux
 
-	lastLink string // worker only
+	lastLink string       // worker only
+	port     atomic.Value // string: the device node in use, "" while none is open
 }
 
 // New builds a server. Run its worker with Run, or use Serve for both.
@@ -119,6 +119,15 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		defer close(worker)
 		s.Run(ctx)
 	}()
+	brokered := make(chan struct{})
+	go func() {
+		defer close(brokered)
+		if s.opt.Broker != nil {
+			if err := broker.Serve(ctx, s.opt.Broker, s, "web", s.opt.URL); err != nil {
+				s.opt.Logf("broker: %v", err)
+			}
+		}
+	}()
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
@@ -131,11 +140,64 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	sctx, scancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer scancel()
 	_ = srv.Shutdown(sctx)
+	<-brokered
 	<-worker
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
 	return err
+}
+
+// Do runs a call from another openscope process on the worker, between
+// the page's requests and polls (broker.Host).
+func (s *Server) Do(ctx context.Context, fn func(device.Scope) error) error {
+	c := broker.NewCall(fn)
+	if err := s.sess.push(&op{kind: opCall, call: c}); err != nil {
+		return err
+	}
+	s.kick()
+	return c.Wait(ctx)
+}
+
+// Note shows a write another openscope process made: the state it read
+// back at once, and a result line tagged "cli:" (broker.Host). It runs on
+// the worker.
+func (s *Server) Note(w broker.Write) {
+	if w.State != nil {
+		s.sess.setState(*w.State)
+		s.publishState()
+	}
+	s.sess.mu.Lock()
+	mode := s.sess.st.Int(proto.KeyMode, -1)
+	s.sess.mu.Unlock()
+	s.result(w.Err == nil, "cli: "+noteText(w, mode))
+}
+
+// noteText says what a CLI write did, in the words the page uses for its
+// own writes. mode is the device's mode as last read.
+func noteText(w broker.Write, mode int) string {
+	switch w.Kind {
+	case "param":
+		p, ok := params.ByKey(w.Key)
+		switch {
+		case !ok:
+		case w.Err != nil:
+			return writeError(p, mode, w.Err)
+		case w.State != nil:
+			return describe(*w.State, p, w.Value)
+		}
+	case "mode":
+		if w.Err == nil && w.State != nil {
+			return "device in " + proto.ModeName(w.State.Int(proto.KeyMode, -1)) + " mode"
+		}
+	}
+	return w.String()
+}
+
+// Port is the device node in use, "" while none is open (broker.Host).
+func (s *Server) Port() string {
+	p, _ := s.port.Load().(string)
+	return p
 }
 
 // kick wakes the worker early (a request is queued, or a page connected).

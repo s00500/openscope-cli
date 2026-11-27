@@ -347,10 +347,20 @@ func liveCmd() *cobra.Command {
 		Use:   "live",
 		Short: "Full-screen live scope view with keyboard control",
 		Long: `A live view of both channels, drawn from the device's own committed captures
-(never the demo trace). Keys change settings on the device; press ? for help.`,
+(never the demo trace). Keys change settings on the device; press ? for help.
+
+The view holds the serial port. Other openscope commands run meanwhile go
+through it, and the status line shows each write they make.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := openDevice()
+			ln, err := ownerListen()
+			if err != nil {
+				return err
+			}
+			if ln != nil {
+				defer ln.Close()
+			}
+			d, err := device.Open(flagPort)
 			if err != nil {
 				return err
 			}
@@ -360,7 +370,7 @@ func liveCmd() *cobra.Command {
 					return fmt.Errorf("switching to scope mode: %w", err)
 				}
 			}
-			return tui.Run(d, tui.Options{PollInterval: poll, ShotDir: shots})
+			return tui.Run(d, tui.Options{PollInterval: poll, ShotDir: shots, Broker: ln})
 		},
 	}
 	c.Flags().DurationVar(&poll, "poll", 60*time.Millisecond, "state poll period")
@@ -378,7 +388,7 @@ func shellCmd() *cobra.Command {
   openscope shell "fpga scope cal"
   openscope shell`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := device.OpenShell(flagPort)
+			d, err := openShell()
 			if err != nil {
 				return err
 			}
@@ -391,7 +401,11 @@ func shellCmd() *cobra.Command {
 				fmt.Println(out)
 				return nil
 			}
-			fmt.Fprintf(os.Stderr, "OpenScope shell on %s (Ctrl-D to quit)\n", d.Port())
+			on := d.Port()
+			if v := via(d); v != "" {
+				on += " via " + v
+			}
+			fmt.Fprintf(os.Stderr, "OpenScope shell on %s (Ctrl-D to quit)\n", on)
 			sc := bufio.NewScanner(os.Stdin)
 			for {
 				fmt.Fprint(os.Stderr, "openscope> ")

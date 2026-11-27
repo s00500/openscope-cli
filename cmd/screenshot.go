@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/s00500/openscope-cli/internal/device"
 	"github.com/s00500/openscope-cli/internal/screenshot"
 )
 
@@ -53,7 +52,7 @@ pausing RUN needs the remote-control firmware.`,
 					reg = append(reg, v)
 				}
 			}
-			d, err := device.OpenShell(flagPort)
+			d, err := openShell()
 			if err != nil {
 				return err
 			}

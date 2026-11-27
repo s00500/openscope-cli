@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/s00500/openscope-cli/internal/broker"
 	"github.com/s00500/openscope-cli/internal/device"
 	"github.com/s00500/openscope-cli/internal/measure"
 	"github.com/s00500/openscope-cli/internal/params"
@@ -32,6 +34,9 @@ import (
 type Options struct {
 	PollInterval time.Duration // STATE poll period
 	ShotDir      string        // where S saves screenshots ("" = current directory)
+	// Broker, when set, is the socket other openscope commands reach the
+	// device through while the view holds it (see package broker).
+	Broker net.Listener
 }
 
 // Run shows the live view until the user quits.
@@ -49,11 +54,43 @@ func Run(d *device.Device, opt Options) error {
 		defer close(done)
 		worker(ctx, d, reqs, p.Send, opt, &m.frozen)
 	}()
+	brokered := make(chan struct{})
+	go func() {
+		defer close(brokered)
+		if opt.Broker != nil {
+			h := host{reqs: reqs, send: p.Send, port: d.Port()}
+			if err := broker.Serve(ctx, opt.Broker, h, "live", ""); err != nil {
+				p.Send(noteMsg{err: fmt.Errorf("sharing the scope with other openscope commands stopped: %w", err)})
+			}
+		}
+	}()
 	_, err := p.Run()
 	cancel()
+	<-brokered
 	<-done
 	return err
 }
+
+// host runs other openscope commands' device calls on the worker
+// (broker.Host).
+type host struct {
+	reqs chan<- request
+	send func(tea.Msg)
+	port string
+}
+
+func (h host) Do(ctx context.Context, fn func(device.Scope) error) error {
+	c := broker.NewCall(fn)
+	select {
+	case h.reqs <- request{kind: reqCall, call: c}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return c.Wait(ctx)
+}
+
+func (h host) Note(w broker.Write) { h.send(noteMsg{w: w}) }
+func (h host) Port() string        { return h.port }
 
 // ─── worker ─────────────────────────────────────────────────────────
 
@@ -63,6 +100,7 @@ const (
 	reqParam reqKind = iota // SET_PARAM key = value
 	reqMode                 // SET_MODE mode
 	reqShot                 // screenshot of the LCD
+	reqCall                 // a device call from another openscope process
 )
 
 type request struct {
@@ -70,6 +108,7 @@ type request struct {
 	key   byte
 	value int
 	mode  byte
+	call  *broker.Call
 }
 
 type stateMsg struct{ st proto.State }
@@ -79,6 +118,13 @@ type waveMsg struct {
 }
 type noWaveMsg struct{ reason string }
 type linkErrMsg struct{ err error }
+
+// noteMsg is a write another openscope process made (w), or a problem with
+// sharing the scope (err).
+type noteMsg struct {
+	w   broker.Write
+	err error
+}
 
 // resultMsg answers one request; st is the device state read back after a
 // write.
@@ -93,6 +139,10 @@ func worker(ctx context.Context, d *device.Device, reqs <-chan request, send fun
 	var lastGen uint32
 	lastFetch := time.Time{}
 	handle := func(r request) {
+		if r.kind == reqCall {
+			r.call.Run(d)
+			return
+		}
 		res := resultMsg{req: r}
 		switch r.kind {
 		case reqMode:
@@ -292,6 +342,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.linkErr = msg.err.Error()
 	case resultMsg:
 		m.result(msg)
+	case noteMsg:
+		m.note(msg)
 	case tea.KeyMsg:
 		return m, m.key(msg)
 	}
@@ -347,6 +399,23 @@ func (m *model) result(r resultMsg) {
 	}
 	delete(m.pend, k)
 	m.setStatus(m.describe(k), true)
+}
+
+// note shows a write another openscope process made.
+func (m *model) note(n noteMsg) {
+	if n.err != nil {
+		m.setStatus(n.err.Error(), false)
+		return
+	}
+	w := n.w
+	if w.State != nil {
+		m.st, m.hasState = *w.State, true
+	}
+	text := w.String()
+	if w.Kind == "param" && w.Err == nil && w.State != nil {
+		text = m.describe(w.Key)
+	}
+	m.setStatus("cli: "+text, w.Err == nil)
 }
 
 // want asks the device for key = v, or retargets the request in flight.

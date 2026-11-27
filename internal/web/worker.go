@@ -97,6 +97,7 @@ func (w *worker) open() bool {
 }
 
 func (s *Server) setLink(l linkView) {
+	s.port.Store(l.Port)
 	key := fmt.Sprint(l.OK, l.Port, l.Error)
 	if key != s.lastLink {
 		s.lastLink = key
@@ -114,8 +115,12 @@ func (w *worker) linkErr(err error) {
 }
 
 func (w *worker) fail(o *op, err error) {
-	if o.kind == opShot {
+	switch o.kind {
+	case opShot:
 		o.done <- shotResult{err: err}
+		return
+	case opCall:
+		o.call.Fail(err)
 		return
 	}
 	w.s.result(false, "not sent: "+explain(err))
@@ -265,6 +270,8 @@ func (w *worker) run(o *op) {
 		if err := w.d.Press(o.arg); err != nil {
 			w.s.result(false, "key press: "+err.Error())
 		}
+	case opCall:
+		o.call.Run(w.d)
 	case opShot:
 		png, note, err := w.d.ScreenPNG(o.scale)
 		o.done <- shotResult{png, note, err}

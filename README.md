@@ -142,6 +142,37 @@ non-JSON writes). `--addr 0.0.0.0:8053` serves the network, for a tablet at the
 bench; there is no login, so anyone who can reach the port can change the
 scope's settings.
 
+### The CLI while `web` or `live` runs
+
+`openscope web` and `openscope live` hold the serial port while they run (the
+protocol has no request ids, so the port is opened exclusively). Every other
+command then sends its requests through them instead, without being asked:
+`get`, `set`, `mode`, `meter --watch`, `capture`, `screenshot`, `press`,
+`action`, `shell` and `info` all work as usual. So an agent can drive the scope
+from the command line while you watch it in the browser:
+
+```
+openscope web --open          # terminal 1, or the browser on the bench
+openscope set trig.level 20   # terminal 2, or an agent
+openscope capture --frames 5 --out run.csv
+```
+
+- The owner runs these requests between its own polls, so nothing ever
+  interleaves on the wire. Each write shows up in the page as a result line
+  tagged `cli:` (and in the live view's status line), with the state the device
+  read back.
+- `openscope info` adds a `via` row naming the process the command went
+  through.
+- A second `web` or `live` is refused with the address of the first.
+- `--direct` opens the port anyway (and fails while an owner holds it).
+  `--port` naming a different device than the owner's also opens it directly.
+- The owner listens on a Unix socket in your cache directory
+  (`~/Library/Caches/openscope/openscope.sock` on macOS,
+  `~/.cache/openscope/openscope.sock` on Linux), readable by you only;
+  `OPENSCOPE_SOCKET` picks another path. A sandboxed agent needs that path
+  allowed (in Claude Code: `sandbox.network.allowUnixSockets`). A socket left
+  behind by an owner that crashed is ignored and replaced.
+
 ### Screenshots
 
 `openscope screenshot` saves what the LCD shows. It comes from the firmware's
@@ -185,3 +216,8 @@ The gains and rates were measured on the project's bench unit #1, not on yours.
 - `internal/web` the browser UI: the same single owner of the port, Server-Sent
   Events out to every page, small JSON writes in, and the page itself (plain
   HTML, CSS and JS embedded in the binary, no build step).
+- `internal/broker` sharing the scope: the owner (web or live) serves the
+  device calls of other openscope processes over a private Unix socket and runs
+  them on its worker; the client side is a `device.Scope`, so commands use it
+  like the port. Errors keep their kinds across the socket (a NAK stays a NAK,
+  "may have acted" stays that), so commands behave the same either way.

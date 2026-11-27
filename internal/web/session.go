@@ -6,6 +6,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/s00500/openscope-cli/internal/broker"
 	"github.com/s00500/openscope-cli/internal/params"
 	"github.com/s00500/openscope-cli/internal/proto"
 )
@@ -18,6 +19,7 @@ const (
 	opAction               // ACTION arg
 	opPress                // BUTTON arg
 	opShot                 // screenshot of the LCD, answered on done
+	opCall                 // a device call from another openscope process
 )
 
 // op is one request for the worker.
@@ -28,6 +30,7 @@ type op struct {
 	arg   byte    // opMode: mode, opAction: action, opPress: button
 	scale int     // opShot
 	done  chan shotResult
+	call  *broker.Call // opCall
 }
 
 type shotResult struct {

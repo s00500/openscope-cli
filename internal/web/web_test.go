@@ -10,11 +10,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/s00500/openscope-cli/internal/broker"
+	"github.com/s00500/openscope-cli/internal/device"
+	"github.com/s00500/openscope-cli/internal/link"
 	"github.com/s00500/openscope-cli/internal/params"
 	"github.com/s00500/openscope-cli/internal/proto"
 )
@@ -126,6 +131,14 @@ func (f *fakeScope) Press(id byte) error {
 	f.presses = append(f.presses, id)
 	return nil
 }
+func (f *fakeScope) Ping() (string, error) { return "OpenScope fake", nil }
+func (f *fakeScope) Shell(line string, timeout time.Duration) (string, error) {
+	return "fake shell: " + line, nil
+}
+func (f *fakeScope) Screenshot(region []int, timeout time.Duration) (device.Screen, error) {
+	return device.Screen{W: 2, H: 1, Pix: []byte{0x12}}, nil
+}
+func (f *fakeScope) HasProtocol() bool { return true }
 func (f *fakeScope) ScreenPNG(scale int) ([]byte, string, error) {
 	return []byte("\x89PNG fake"), "RUN paused for it", nil
 }
@@ -568,4 +581,79 @@ func TestStopHoldsTheTraceWhileTheDeviceKeepsCapturing(t *testing.T) {
 		t.Fatalf("%d captures fetched while the device reported STOP", held)
 	}
 	waitFor(t, evs, "capture", func(d string) bool { return strings.Contains(d, `"frame_id":31`) })
+}
+
+// ─── other openscope commands through the broker ────────────────────
+
+func TestCLIWritesGoThroughTheWorkerAndShowInThePage(t *testing.T) {
+	dir, err := os.MkdirTemp("", "osw") // short: macOS caps socket paths at 104 bytes
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	t.Setenv(broker.SocketEnv, filepath.Join(dir, "s.sock"))
+
+	f := newFakeScope()
+	srv := New(Options{Open: func() (Instrument, error) { return f, nil }, PollInterval: 5 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.Run(ctx)
+	ln, err := broker.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	go broker.Serve(ctx, ln, srv, "web", "http://localhost:8053/")
+	ts := httptest.NewServer(srv.Handler())
+	defer func() {
+		cancel()
+		ts.CloseClientConnections() // the page's event stream
+		ts.Close()
+	}()
+	evs := subscribe(t, ts.URL)
+	waitFor(t, evs, "state", nil)
+
+	c, err := broker.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if c.Port() != "fake" {
+		t.Fatalf("the client should see the device node in use, got %q", c.Port())
+	}
+	st, err := c.SetParam(proto.KeyTrigLevel, 20)
+	if err != nil || st.Int(proto.KeyTrigLevel, 0) != 20 {
+		t.Fatalf("set through the broker: %v %v", st.Int(proto.KeyTrigLevel, 0), err)
+	}
+	// the state read back reaches the page first, then the line saying what happened
+	waitFor(t, evs, "state", func(d string) bool { return strings.Contains(d, `"trig.level":{"v":20`) })
+	waitFor(t, evs, "result", func(d string) bool { return strings.Contains(d, "cli: trigger level +20") })
+
+	if _, err := c.State(); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.failKey = proto.KeySGFreq
+	f.mu.Unlock()
+	_, err = c.SetParam(proto.KeySGFreq, 1000)
+	var nak *proto.NakError
+	if !errors.As(err, &nak) || nak.Code != proto.ErrUnsupportedInMode {
+		t.Fatalf("the NAK should reach the client as one, got %v", err)
+	}
+	waitFor(t, evs, "result", func(d string) bool {
+		return strings.Contains(d, "cli: sg.freq needs siggen mode (the device is in scope)") && strings.Contains(d, `"ok":false`)
+	})
+}
+
+func TestCLICallsFailWithTheLinkErrorWhileNoDeviceOpens(t *testing.T) {
+	srv := New(Options{Open: func() (Instrument, error) { return nil, fmt.Errorf("%w on USB", link.ErrNoDevice) }})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.Run(ctx)
+	err := srv.Do(context.Background(), func(device.Scope) error { t.Error("ran without a device"); return nil })
+	if !errors.Is(err, link.ErrNoDevice) {
+		t.Fatalf("got %v", err)
+	}
+	if srv.Port() != "" {
+		t.Fatalf("no device is open, but Port is %q", srv.Port())
+	}
 }

@@ -53,6 +53,28 @@ type Transport interface {
 	Name() string
 }
 
+// Scope is the instrument API the commands use. A *Device talks to the port
+// itself; the broker's client sends the same calls to the openscope process
+// that holds the port (web or live).
+type Scope interface {
+	Port() string
+	Close() error
+	Ping() (string, error)
+	ReadStatus() (proto.Status, error)
+	State() (proto.State, error)
+	SetMode(mode byte) (proto.State, error)
+	SetParam(key byte, num float64) (proto.State, error)
+	Waveform(mask byte) ([]proto.Waveform, error)
+	Meter() (proto.MeterReading, error)
+	Action(action, arg byte) error
+	Press(id byte) error
+	Shell(line string, timeout time.Duration) (string, error)
+	Screenshot(region []int, timeout time.Duration) (Screen, error)
+	HasProtocol() bool
+}
+
+var _ Scope = (*Device)(nil)
+
 // Device is an open, version-checked OpenScope.
 type Device struct {
 	link    Transport
