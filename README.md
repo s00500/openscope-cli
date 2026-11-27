@@ -5,6 +5,8 @@ A command-line tool for the FNIRSI 2C53T running
 switches modes, reads and writes every setting, logs the multimeter, grabs scope
 captures, and shows a live scope view in the terminal or in a browser.
 
+![openscope web in scope mode: live CH1 and CH2 traces with the trigger level, measurements and controls](docs/screenshots/web-scope.png)
+
 It speaks the OpenScope remote protocol (issue #10): binary frames on the same
 USB serial port as the ASCII debug shell.
 
@@ -113,9 +115,19 @@ follows the device's mode:
 - **Meter**: the reading as the LCD shows it, its flags, a chart, function and
   hold/relative keys, and a log of every reading you can save as CSV (the same
   columns as `meter --log`).
+
+  ![Meter mode: continuity reading OL with function keys and the reading log](docs/screenshots/web-meter.png)
+
 - **Generator**: waveform, frequency, amplitude, duty and output.
+
+  ![Generator mode: an exponential fall at 1000 Hz, 3 V, with the waveform picker](docs/screenshots/web-generator.png)
+
 - Under every mode: a screenshot of the device's screen, its keys (one press
   each), and a table of every setting with an editor for each writable one.
+
+  ![The device's LCD captured in the page, next to its keys](docs/screenshots/web-device.png)
+
+  ![The table of every setting, each writable one with its editor](docs/screenshots/web-settings.png)
 
 It works like the live view: the server holds the port, polls the small STATE
 reply, fetches a capture only when the capture generation moves, and leaves the

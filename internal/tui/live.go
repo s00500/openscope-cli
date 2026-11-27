@@ -143,7 +143,9 @@ func worker(ctx context.Context, d *device.Device, reqs <-chan request, send fun
 			send(noWaveMsg{"both channels are off: press 1 or 2"})
 		case hasGen && gen.Int == 0:
 			send(noWaveMsg{"no capture yet (the device never sends its demo trace)"})
-		case fresh && !frozen.Load():
+		case fresh && !frozen.Load() && (st.Int(proto.KeyRunning, 1) != 0 || lastGen == 0):
+			// STOP holds the trace, as the LCD does: the device keeps
+			// committing records while stopped, only its LCD stops redrawing.
 			lastFetch = time.Now()
 			waves, err := d.Waveform(mask)
 			var nak *proto.NakError

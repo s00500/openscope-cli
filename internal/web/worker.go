@@ -166,6 +166,13 @@ func (w *worker) scope(st proto.State) {
 	fresh := mask != w.lastMask ||
 		(!hasGen && time.Since(w.lastFetch) > 150*time.Millisecond) || // older firmware: plain poll
 		(hasGen && gen.Int != 0 && uint32(gen.Int) != w.lastGen)
+	// STOP holds the trace, as the LCD does. The device's acquisition keeps
+	// committing records while it is stopped (only the LCD stops redrawing),
+	// so a moving capture.gen is not a reason to fetch then: only having no
+	// capture yet, or a channel switched on, is.
+	if st.Int(proto.KeyRunning, 1) == 0 && w.lastGen != 0 && mask == w.lastMask {
+		fresh = false
+	}
 	switch {
 	case mask == 0:
 		w.noWave("both channels are off: turn CH1 or CH2 on")

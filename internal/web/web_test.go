@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ type fakeScope struct {
 	sets    []float64
 	setKeys []byte
 	failKey byte
+	fetches int
 	presses []byte
 	closed  bool
 }
@@ -106,6 +108,7 @@ func (f *fakeScope) SetParam(k byte, num float64) (proto.State, error) {
 func (f *fakeScope) Waveform(mask byte) ([]proto.Waveform, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.fetches++
 	s := make([]byte, 1024)
 	for i := range s {
 		s[i] = byte(100 + 50*((i/32)%2))
@@ -537,4 +540,32 @@ func TestPositionStepsInHalfDivisionsAndStops(t *testing.T) {
 	if got := describe(st, pos, 117); got != "CH2 position +4.5 div" {
 		t.Fatalf("describe: %q", got)
 	}
+}
+
+func TestStopHoldsTheTraceWhileTheDeviceKeepsCapturing(t *testing.T) {
+	f := newFakeScope()
+	ts, _ := newTestServer(t, f)
+	evs := subscribe(t, ts.URL)
+	waitFor(t, evs, "capture", nil)
+
+	f.mu.Lock()
+	f.vals[proto.KeyRunning] = u8(0)
+	before := f.fetches
+	f.mu.Unlock()
+	// The firmware keeps committing records while stopped.
+	for g := int64(9); g < 29; g += 2 {
+		f.mu.Lock()
+		f.vals[proto.KeyFrameGen] = proto.Value{Type: proto.VTU32, Int: g}
+		f.mu.Unlock()
+		waitFor(t, evs, "state", func(d string) bool { return strings.Contains(d, fmt.Sprintf(`"capture.gen":{"v":%d`, g)) })
+	}
+	f.mu.Lock()
+	held := f.fetches - before
+	f.vals[proto.KeyRunning] = u8(1)
+	f.vals[proto.KeyFrameGen] = proto.Value{Type: proto.VTU32, Int: 31}
+	f.mu.Unlock()
+	if held != 0 {
+		t.Fatalf("%d captures fetched while the device reported STOP", held)
+	}
+	waitFor(t, evs, "capture", func(d string) bool { return strings.Contains(d, `"frame_id":31`) })
 }
