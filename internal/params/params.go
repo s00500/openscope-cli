@@ -101,6 +101,8 @@ func init() {
 	add(Param{Name: "trig.code", Key: proto.KeyTrigCode, Kind: Hex, Section: sc, Help: "reg 0x08 code in force"})
 	add(Param{Name: "trig.volts", Key: proto.KeyTrigVolts, Kind: Float, Unit: "V", Section: sc, Prec: 4,
 		Help: "trigger level in volts at the source's probe tip (EXP-89); absent without calibration"})
+	add(Param{Name: "trig.state", Key: proto.KeyTrigState, Kind: Enum, Enum: []string{"auto", "trigd", "wait", "armed", "done"}, Section: sc, Help: "what the trigger chip shows"})
+	add(Param{Name: "readout", Key: proto.KeyReadout, Kind: Enum, Enum: []string{"basic", "levels", "timing"}, Section: sc, NeedMode: "scope", Help: "measurement strip preset"})
 	add(Param{Name: "active_ch", Key: proto.KeyActiveCh, Kind: Enum, Enum: channels, Section: sc, Help: "channel the device's UP/DOWN adjust"})
 	for c := 0; c < 2; c++ {
 		n := fmt.Sprintf("ch%d", c+1)

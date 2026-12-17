@@ -83,6 +83,11 @@ const (
 	// probe tip (EXP-89). It and the channel zeros are absent while there is
 	// no calibration to say them with.
 	KeyTrigVolts = 0x50
+
+	// KeyTrigState is what the trigger chip shows (RUN/STOP is KeyRunning).
+	KeyTrigState = 0x51
+	// KeyReadout is the measurement strip preset on the softkey UI.
+	KeyReadout = 0x52
 )
 
 // KeyCh is the key of a per-channel field; ch is 0 (CH1) or 1 (CH2).
@@ -120,6 +125,8 @@ var keyTable = map[byte]KeyInfo{
 	KeySGOffset: {VTF32, false}, KeySGDuty: {VTU8, true}, KeySGOutput: {VTU8, true},
 	KeySGFreqActual: {VTF32, false},
 	KeyTrigVolts:    {VTF32, false},
+	KeyTrigState:    {VTU8, false},
+	KeyReadout:      {VTU8, true},
 }
 
 func init() {
